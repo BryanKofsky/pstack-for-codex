@@ -11,6 +11,6 @@ jobs:
           persist-credentials: false
       - uses: hashgraph-online/ai-plugin-scanner-action@4d3669481def205d3f995ed9d927d55e60dcc9ba # v1.2.536
         with:
-          plugin_dir: "."
+          plugin_dir: "plugins/pstack-for-codex"
           min_score: 80
           fail_on_severity: high

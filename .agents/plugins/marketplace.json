@@ -8,7 +8,7 @@
       "name": "pstack-for-codex",
       "source": {
         "source": "local",
-        "path": "./"
+        "path": "./plugins/pstack-for-codex"
       },
       "policy": {
         "installation": "AVAILABLE",

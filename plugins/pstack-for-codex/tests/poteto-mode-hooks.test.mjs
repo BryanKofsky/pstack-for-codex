@@ -40,7 +40,8 @@ test("hook manifest uses current Codex events and exact Poteto matcher", async (
   for (const groups of Object.values(manifest.hooks)) {
     for (const group of groups) {
       for (const hook of group.hooks) {
-        assert.match(hook.commandWindows, /%PLUGIN_ROOT%/);
+        assert.match(hook.commandWindows, /process\.env\.PLUGIN_ROOT/);
+        assert.doesNotMatch(hook.commandWindows, /%PLUGIN_ROOT%/);
       }
     }
   }
@@ -106,7 +107,7 @@ test("skill links reject casual, quoted, malformed, and wrong-skill invocations"
   ]) assert.equal(classifyPrompt(prompt), "inactive", prompt);
 });
 
-test("Windows hook launcher handles a plugin root containing spaces", async (t) => {
+test("Windows hook launcher reads the plugin root under Cmd and PowerShell", async (t) => {
   if (process.platform !== "win32") return t.skip("Windows command expansion is platform-specific");
   const pluginRoot = await fs.mkdtemp(path.join(os.tmpdir(), "pstack plugin root "));
   const pluginData = await fs.mkdtemp(path.join(os.tmpdir(), "pstack plugin data "));
@@ -117,20 +118,27 @@ test("Windows hook launcher handles a plugin root containing spaces", async (t) 
   await fs.copyFile(path.join(root, "hooks/scripts/poteto-mode-state.mjs"), path.join(scriptDirectory, "poteto-mode-state.mjs"));
   const command = JSON.parse(await fs.readFile(path.join(root, "hooks/hooks.json"), "utf8"))
     .hooks.UserPromptSubmit[0].hooks[0].commandWindows;
-  const result = spawnSync("cmd.exe", ["/d", "/c", command], {
-    cwd: root,
-    encoding: "utf8",
-    windowsVerbatimArguments: true,
-    env: { ...process.env, PLUGIN_ROOT: pluginRoot, PLUGIN_DATA: pluginData },
-    input: `${JSON.stringify({
-      hook_event_name: "UserPromptSubmit",
-      session_id: "thr_windows_launcher_test",
-      cwd: "C:\\workspace\\project",
-      prompt: "$poteto-mode verify launcher",
-    })}\n`,
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Poteto sticky receipt/);
+  const shells = [
+    { program: "cmd.exe", args: ["/d", "/c", `"${command}"`], windowsVerbatimArguments: true },
+    { program: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", command] },
+  ];
+  for (const { program, args, windowsVerbatimArguments } of shells) {
+    const result = spawnSync(program, args, {
+      cwd: root,
+      encoding: "utf8",
+      windowsVerbatimArguments,
+      env: { ...process.env, PLUGIN_ROOT: pluginRoot, PLUGIN_DATA: pluginData },
+      input: `${JSON.stringify({
+        hook_event_name: "UserPromptSubmit",
+        session_id: `thr_windows_launcher_${program}`,
+        cwd: "C:\\workspace\\project",
+        prompt: "$poteto-mode verify launcher",
+      })}\n`,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, `${program}: ${result.stderr}`);
+    assert.match(result.stdout, /Poteto sticky receipt/, program);
+  }
 });
 
 test("hook failures report a fixed diagnostic without exposing input or error details", async (t) => {
